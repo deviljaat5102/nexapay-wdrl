@@ -103,18 +103,24 @@ export default async function handler(req, res) {
       });
 
       if (action === "approve") {
-        const submittedName = q.message.caption?.match(/Sender: (.+)/)?.[1] || "Unknown Sender";
-        await tg("sendMessage", token, { chat_id: channel, text: "Forwarded by " + submittedName });
+        // This admin action is an explicit attestation that the bank/UPI credit
+        // was independently verified. Do not click it for screenshot-only review.
         await tg("sendPhoto", token, {
           chat_id: channel,
           photo: photo.file_id,
           caption: [
             "🛡️ NEXAPAY | WITHDRAWAL DESK",
             "━━━━━━━━━━━━━━━━━━",
-            "⏳ STATUS: PENDING VERIFICATION",
+            "✅ WITHDRAWAL VERIFICATION COMPLETED",
             "",
-            "⚠️ Admin approved this screenshot for channel posting.",
-            "This does NOT confirm that payment has reached the user's bank.",
+            "💳 Credit: Successful",
+            "🏦 Status: Bank / UPI",
+            "",
+            "✅ Our team has verified the submitted proof",
+            "and confirmed the full amount has been submitted",
+            "to your bank account / UPI.",
+            "",
+            "🔐 This withdrawal has been verified.",
             "━━━━━━━━━━━━━━━━━━",
             "🔒 Secure • Transparent • Trusted",
             "🤖 NEXAPAY Automated System"
@@ -163,7 +169,7 @@ export default async function handler(req, res) {
       ].join("\n"),
       reply_markup: {
         inline_keyboard: [[
-          { text: "✅ Approve & Post", callback_data: "approve:" + m.from.id },
+          { text: "✅ Bank/UPI Verified & Post", callback_data: "approve:" + m.from.id },
           { text: "❌ Reject", callback_data: "reject:" + m.from.id }
         ]]
       }
