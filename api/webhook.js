@@ -81,7 +81,7 @@ export default async function handler(req, res) {
         return reply(res, 200, { ok: true });
       }
 
-      const match = /^(approve|reject):(\d+)$/.exec(q.data || "");
+      const match = /^(approve|reject):(\d+):(\d+)$/.exec(q.data || "");
       if (!match) {
         await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Invalid action", show_alert: true });
         return reply(res, 200, { ok: true });
