@@ -111,6 +111,22 @@ export default async function handler(req, res) {
           from_chat_id: userId,
           message_id: originalMessageId
         });
+        await tg("sendMessage", token, {
+          chat_id: channel,
+          text: [
+            "🛡️ NEXAPAY | WITHDRAWAL DESK",
+            "━━━━━━━━━━━━━━━━━━",
+            "✅ WITHDRAWAL APPROVED",
+            "",
+            "💳 Credit status: Verified by admin",
+            "🏦 Payment method: Bank / UPI",
+            "",
+            "✅ The submitted withdrawal screenshot has been reviewed and approved.",
+            "━━━━━━━━━━━━━━━━━━",
+            "🔒 Secure • Transparent • Trusted",
+            "🤖 NEXAPAY Automated System"
+          ].join("\n")
+        });
         await tg("sendMessage", token, { chat_id: userId, text: "✅ Your screenshot was approved and forwarded to the channel." });
         await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Approved and forwarded" });
       } else {
