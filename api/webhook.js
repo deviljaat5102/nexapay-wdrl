@@ -1,63 +1,178 @@
-const API="https://api.telegram.org";
-async function tg(method,token,body){
- const r=await fetch(API+"/bot"+token+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
- const d=await r.json(); if(!d.ok) throw new Error(d.description||"Telegram API error"); return d.result;
+const API = "https://api.telegram.org";
+
+async function tg(method, token, body) {
+  const r = await fetch(API + "/bot" + token + "/" + method, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const d = await r.json();
+  if (!d.ok) throw new Error(d.description || "Telegram API error");
+  return d.result;
 }
-function reply(res,status,payload){res.statusCode=status;res.setHeader("content-type","application/json");res.end(JSON.stringify(payload));}
-function userName(m){
- const o=m.forward_origin;
- if(o?.type==="user" && o.sender_user){
-  const u=o.sender_user;
-  return [u.first_name,u.last_name].filter(Boolean).join(" ")||u.username||"Unknown Sender";
- }
- if(o?.type==="hidden_user" && o.sender_user_name) return o.sender_user_name;
- if(o?.type==="channel" && o.chat?.title) return o.chat.title;
- if(m.forward_sender_name) return m.forward_sender_name;
- if(m.from){
-  const sender=[m.from.first_name,m.from.last_name].filter(Boolean).join(" ");
-  if(sender) return sender;
-  if(m.from.username) return "@"+m.from.username;
- }
- const s=m.caption||m.text||"";
- const x=s.match(/(?:user|name)\s*[:：-]\s*([^\n]+)/i);
- return x?.[1]?.trim()||"Unknown Sender";
+
+function reply(res, status, payload) {
+  res.statusCode = status;
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify(payload));
 }
-function amount(m){const s=m.caption||m.text||"";const x=s.match(/(?:₹|rs\.?\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i);return x?"₹"+x[1]:"Not provided";}
-export default async function handler(req,res){
- if(req.method!=="POST")return reply(res,405,{ok:false,error:"POST required"});
- const token=process.env.BOT_TOKEN,channel=process.env.CHANNEL_ID,secret=process.env.WEBHOOK_SECRET;
- if(!token||!channel||!secret)return reply(res,500,{ok:false,error:"Bot environment variables missing"});
- if(req.headers["x-telegram-bot-api-secret-token"]!==secret)return reply(res,401,{ok:false});
- try{
-  const update=req.body||{};
-  if(update.callback_query){const q=update.callback_query;if(q.data==="privacy_hidden")await tg("answerCallbackQuery",token,{callback_query_id:q.id,text:"The account was hidden by the user",show_alert:true});return reply(res,200,{ok:true});}
-  const m=update.message;if(!m)return reply(res,200,{ok:true});
-  if(m.chat?.type==="private"&&m.text?.startsWith("/start")){await tg("sendMessage",token,{chat_id:m.chat.id,text:"Welcome to NEXAPAY WDRL. Forward a withdrawal screenshot here for admin review."});return reply(res,200,{ok:true});}
-  const photo=m.photo?.at(-1);
-  if(m.chat?.type!=="private"||!photo){if(m.chat?.type==="private")await tg("sendMessage",token,{chat_id:m.chat.id,text:"Please forward a message containing a withdrawal screenshot."});return reply(res,200,{ok:true});}
-  const name=userName(m),amt=amount(m);
-  // Plain text attribution above the proof: visible sender name, no profile link or user ID.
-  await tg("sendMessage",token,{chat_id:channel,text:"Forwarded by "+name});
-  const caption=[
+
+function userName(m) {
+  const o = m.forward_origin;
+  if (o?.type === "user" && o.sender_user) {
+    const u = o.sender_user;
+    return [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username || "Unknown Sender";
+  }
+  if (o?.type === "hidden_user" && o.sender_user_name) return o.sender_user_name;
+  if (o?.type === "channel" && o.chat?.title) return o.chat.title;
+  if (m.forward_sender_name) return m.forward_sender_name;
+  if (m.from) {
+    const sender = [m.from.first_name, m.from.last_name].filter(Boolean).join(" ");
+    if (sender) return sender;
+    if (m.from.username) return "@" + m.from.username;
+  }
+  const s = m.caption || m.text || "";
+  const x = s.match(/(?:user|name)\s*[:：-]\s*([^\n]+)/i);
+  return x?.[1]?.trim() || "Unknown Sender";
+}
+
+function amount(m) {
+  const s = m.caption || m.text || "";
+  const x = s.match(/(?:₹|rs\.?\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i);
+  return x ? "₹" + x[1] : "Not provided";
+}
+
+function channelCaption(m) {
+  return [
     "🛡️ NEXAPAY | WITHDRAWAL DESK",
     "━━━━━━━━━━━━━━━━━━",
-    "✅ WITHDRAWAL VERIFICATION COMPLETED",
+    "⏳ STATUS: PENDING VERIFICATION",
     "",
-    "💰 Amount: "+amt,
-    "💳 Credit: Successful",
-    "🏦 Status: Bank / UPI",
+    "💰 Amount claimed: " + amount(m),
     "",
-    "✅ Our team has verified the submitted proof",
-    "and confirmed the full amount has been submitted",
-    "to your bank account / UPI.",
-    "",
-    "🔐 This withdrawal has been verified.",
+    "⚠️ Screenshot received. Payment is NOT confirmed by this bot.",
+    "Please wait for an admin to verify the transaction independently.",
     "━━━━━━━━━━━━━━━━━━",
     "🔒 Secure • Transparent • Trusted",
     "🤖 NEXAPAY Automated System"
   ].join("\n");
-  await tg("sendPhoto",token,{chat_id:channel,photo:photo.file_id,caption});
-  await tg("sendMessage",token,{chat_id:m.chat.id,text:"✅ Screenshot posted to the channel for admin review."});
-  return reply(res,200,{ok:true});
- }catch(e){console.error("Webhook error:",e);return reply(res,500,{ok:false});}
+}
+
+export default async function handler(req, res) {
+  if (req.method !== "POST") return reply(res, 405, { ok: false, error: "POST required" });
+
+  const token = process.env.BOT_TOKEN;
+  const channel = process.env.CHANNEL_ID;
+  const secret = process.env.WEBHOOK_SECRET;
+  const admin = process.env.ADMIN_ID;
+
+  if (!token || !channel || !secret || !admin) {
+    return reply(res, 500, { ok: false, error: "Missing BOT_TOKEN, CHANNEL_ID, WEBHOOK_SECRET or ADMIN_ID" });
+  }
+  if (req.headers["x-telegram-bot-api-secret-token"] !== secret) return reply(res, 401, { ok: false });
+
+  try {
+    const update = req.body || {};
+
+    if (update.callback_query) {
+      const q = update.callback_query;
+      if (String(q.from?.id) !== String(admin)) {
+        await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Not authorized", show_alert: true });
+        return reply(res, 200, { ok: true });
+      }
+
+      const match = /^(approve|reject):(\d+)$/.exec(q.data || "");
+      if (!match) {
+        await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Invalid action", show_alert: true });
+        return reply(res, 200, { ok: true });
+      }
+
+      const action = match[1];
+      const userId = match[2];
+      const photo = q.message?.photo?.at(-1);
+      if (!photo) {
+        await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Original screenshot not found", show_alert: true });
+        return reply(res, 200, { ok: true });
+      }
+
+      // Remove buttons first so the same submission cannot be approved/rejected twice.
+      await tg("editMessageReplyMarkup", token, {
+        chat_id: q.message.chat.id,
+        message_id: q.message.message_id,
+        reply_markup: { inline_keyboard: [] }
+      });
+
+      if (action === "approve") {
+        const submittedName = q.message.caption?.match(/Sender: (.+)/)?.[1] || "Unknown Sender";
+        await tg("sendMessage", token, { chat_id: channel, text: "Forwarded by " + submittedName });
+        await tg("sendPhoto", token, {
+          chat_id: channel,
+          photo: photo.file_id,
+          caption: [
+            "🛡️ NEXAPAY | WITHDRAWAL DESK",
+            "━━━━━━━━━━━━━━━━━━",
+            "⏳ STATUS: PENDING VERIFICATION",
+            "",
+            "⚠️ Admin approved this screenshot for channel posting.",
+            "This does NOT confirm that payment has reached the user's bank.",
+            "━━━━━━━━━━━━━━━━━━",
+            "🔒 Secure • Transparent • Trusted",
+            "🤖 NEXAPAY Automated System"
+          ].join("\n")
+        });
+        await tg("sendMessage", token, { chat_id: userId, text: "✅ Your screenshot was approved by admin and posted to the channel. Payment verification is separate." });
+        await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Approved and posted" });
+      } else {
+        await tg("sendMessage", token, { chat_id: userId, text: "❌ Your screenshot was rejected by admin. Please contact support if you need help." });
+        await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Rejected" });
+      }
+      return reply(res, 200, { ok: true });
+    }
+
+    const m = update.message;
+    if (!m) return reply(res, 200, { ok: true });
+
+    if (m.chat?.type === "private" && m.text?.startsWith("/start")) {
+      await tg("sendMessage", token, {
+        chat_id: m.chat.id,
+        text: "Welcome to NEXAPAY WDRL. Send your withdrawal screenshot here. It will be sent to an admin for approval before appearing in the channel."
+      });
+      return reply(res, 200, { ok: true });
+    }
+
+    const photo = m.photo?.at(-1);
+    if (m.chat?.type !== "private" || !photo) {
+      if (m.chat?.type === "private") {
+        await tg("sendMessage", token, { chat_id: m.chat.id, text: "Please send a withdrawal screenshot as a photo." });
+      }
+      return reply(res, 200, { ok: true });
+    }
+
+    const name = userName(m);
+    const amountText = amount(m);
+    await tg("sendPhoto", token, {
+      chat_id: admin,
+      photo: photo.file_id,
+      caption: [
+        "🆕 NEW WITHDRAWAL SCREENSHOT",
+        "Sender: " + name,
+        "Amount claimed: " + amountText,
+        "User ID: " + m.from.id,
+        "",
+        "Review the screenshot, then approve or reject."
+      ].join("\n"),
+      reply_markup: {
+        inline_keyboard: [[
+          { text: "✅ Approve & Post", callback_data: "approve:" + m.from.id },
+          { text: "❌ Reject", callback_data: "reject:" + m.from.id }
+        ]]
+      }
+    });
+
+    await tg("sendMessage", token, { chat_id: m.chat.id, text: "⏳ Screenshot received. It is waiting for admin approval. You will be notified after review." });
+    return reply(res, 200, { ok: true });
+  } catch (e) {
+    console.error("Webhook error:", e);
+    return reply(res, 500, { ok: false });
+  }
 }
