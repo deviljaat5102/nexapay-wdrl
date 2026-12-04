@@ -89,6 +89,7 @@ export default async function handler(req, res) {
 
       const action = match[1];
       const userId = match[2];
+      const originalMessageId = Number(match[3]);
       const photo = q.message?.photo?.at(-1);
       if (!photo) {
         await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Original screenshot not found", show_alert: true });
@@ -103,34 +104,15 @@ export default async function handler(req, res) {
       });
 
       if (action === "approve") {
-        // This admin action is an explicit attestation that the bank/UPI credit
-        // was independently verified. Do not click it for screenshot-only review.
-        const senderLine = (q.message?.caption || "").split("\n").find(line => line.startsWith("Sender:"));
-        const senderName = senderLine ? senderLine.slice("Sender:".length).trim() : "Not provided";
-        await tg("sendPhoto", token, {
+        // Forward the user's original private-chat message so Telegram preserves
+        // its native "Forwarded from" attribution. No re-upload/re-send of the photo.
+        await tg("forwardMessage", token, {
           chat_id: channel,
-          photo: photo.file_id,
-          caption: [
-            "🛡️ NEXAPAY | WITHDRAWAL DESK",
-            "👤 Submitted by: " + senderName,
-            "━━━━━━━━━━━━━━━━━━",
-            "✅ WITHDRAWAL VERIFICATION COMPLETED",
-            "",
-            "💳 Credit: Successful",
-            "🏦 Status: Bank / UPI",
-            "",
-            "✅ Our team has verified the submitted proof",
-            "and confirmed the full amount has been submitted",
-            "to your bank account / UPI.",
-            "",
-            "🔐 This withdrawal has been verified.",
-            "━━━━━━━━━━━━━━━━━━",
-            "🔒 Secure • Transparent • Trusted",
-            "🤖 NEXAPAY Automated System"
-          ].join("\n")
+          from_chat_id: userId,
+          message_id: originalMessageId
         });
-        await tg("sendMessage", token, { chat_id: userId, text: "✅ Your screenshot was approved by admin and posted to the channel. Payment verification is separate." });
-        await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Approved and posted" });
+        await tg("sendMessage", token, { chat_id: userId, text: "✅ Your screenshot was approved and forwarded to the channel." });
+        await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Approved and forwarded" });
       } else {
         await tg("sendMessage", token, { chat_id: userId, text: "❌ Your screenshot was rejected by admin. Please contact support if you need help." });
         await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Rejected" });
@@ -172,8 +154,8 @@ export default async function handler(req, res) {
       ].join("\n"),
       reply_markup: {
         inline_keyboard: [[
-          { text: "✅ Bank/UPI Verified & Post", callback_data: "approve:" + m.from.id },
-          { text: "❌ Reject", callback_data: "reject:" + m.from.id }
+          { text: "✅ Bank/UPI Verified & Post", callback_data: "approve:" + m.from.id + ":" + m.message_id },
+          { text: "❌ Reject", callback_data: "reject:" + m.from.id + ":" + m.message_id }
         ]]
       }
     });
