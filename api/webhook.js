@@ -105,11 +105,14 @@ export default async function handler(req, res) {
       if (action === "approve") {
         // This admin action is an explicit attestation that the bank/UPI credit
         // was independently verified. Do not click it for screenshot-only review.
+        const senderLine = (q.message?.caption || "").split("\n").find(line => line.startsWith("Sender:"));
+        const senderName = senderLine ? senderLine.slice("Sender:".length).trim() : "Not provided";
         await tg("sendPhoto", token, {
           chat_id: channel,
           photo: photo.file_id,
           caption: [
             "🛡️ NEXAPAY | WITHDRAWAL DESK",
+            "👤 Submitted by: " + senderName,
             "━━━━━━━━━━━━━━━━━━",
             "✅ WITHDRAWAL VERIFICATION COMPLETED",
             "",
