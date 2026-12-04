@@ -1,5 +1,8 @@
 const API = "https://api.telegram.org";
 
+// Best-effort duplicate-click guard for warm serverless instances.
+const handledApprovals = new Set();
+
 async function tg(method, token, body) {
   const r = await fetch(API + "/bot" + token + "/" + method, {
     method: "POST",
@@ -96,7 +99,14 @@ export default async function handler(req, res) {
         return reply(res, 200, { ok: true });
       }
 
-      // Remove buttons first so the same submission cannot be approved/rejected twice.
+      // Acknowledge instantly, then lock the admin message before doing Telegram sends.
+      const approvalKey = String(q.message.chat.id) + ":" + String(q.message.message_id);
+      if (handledApprovals.has(approvalKey)) {
+        await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Already processing / completed" });
+        return reply(res, 200, { ok: true });
+      }
+      handledApprovals.add(approvalKey);
+      await tg("answerCallbackQuery", token, { callback_query_id: q.id, text: "Processing… buttons locked" });
       await tg("editMessageReplyMarkup", token, {
         chat_id: q.message.chat.id,
         message_id: q.message.message_id,
