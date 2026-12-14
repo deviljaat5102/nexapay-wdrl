@@ -114,12 +114,23 @@ export default async function handler(req, res) {
       });
 
       if (action === "approve") {
-        // Forward the user's original private-chat message so Telegram preserves
-        // its native "Forwarded from" attribution. No re-upload/re-send of the photo.
-        await tg("forwardMessage", token, {
+        // Re-post the approved screenshot with an explicit clickable user mention.
+        // Telegram may hide native "Forwarded from" attribution due to the user's
+        // privacy settings; a text_mention uses the known user ID instead.
+        const user = await tg("getChat", token, { chat_id: userId });
+        const displayName = [user.first_name, user.last_name].filter(Boolean).join(" ")
+          || (user.username ? "@" + user.username : "Telegram user");
+        const attribution = "Submitted by: " + displayName;
+        await tg("sendPhoto", token, {
           chat_id: channel,
-          from_chat_id: userId,
-          message_id: originalMessageId
+          photo: photo.file_id,
+          caption: attribution,
+          caption_entities: [{
+            type: "text_mention",
+            offset: "Submitted by: ".length,
+            length: displayName.length,
+            user: { id: Number(userId), is_bot: false, first_name: displayName }
+          }]
         });
         await tg("sendMessage", token, {
           chat_id: channel,
