@@ -117,12 +117,12 @@ export default async function handler(req, res) {
         // Re-post the screenshot with a plain-text sender label.
         // Do NOT use forwardMessage or text_mention here: both can expose a
         // clickable route to the sender's Telegram account.
-        const senderMatch = (q.message?.caption || "").match(/(?:^|\\n)Sender:\\s*([^\\n]+)/i);
+        const senderMatch = (q.message?.caption || "").match(/Sender:\s*([^\r\n]+)/i);
         const displayName = senderMatch?.[1]?.trim() || "User";
         await tg("sendPhoto", token, {
           chat_id: channel,
           photo: photo.file_id,
-          caption: "Forwarded from\\n" + displayName
+          caption: "Forwarded from\n" + displayName
         });
         await tg("sendMessage", token, {
           chat_id: channel,
