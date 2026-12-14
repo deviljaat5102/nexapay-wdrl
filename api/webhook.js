@@ -119,10 +119,15 @@ export default async function handler(req, res) {
         // clickable route to the sender's Telegram account.
         const senderMatch = (q.message?.caption || "").match(/Sender:\s*([^\r\n]+)/i);
         const displayName = senderMatch?.[1]?.trim() || "User";
+        // Telegram places photo captions below media. Send the attribution
+        // as a separate plain-text message first so it appears above the photo.
+        await tg("sendMessage", token, {
+          chat_id: channel,
+          text: "Forwarded from\n" + displayName
+        });
         await tg("sendPhoto", token, {
           chat_id: channel,
-          photo: photo.file_id,
-          caption: "Forwarded from\n" + displayName
+          photo: photo.file_id
         });
         await tg("sendMessage", token, {
           chat_id: channel,
