@@ -114,13 +114,15 @@ export default async function handler(req, res) {
       });
 
       if (action === "approve") {
-        // Native forwarding preserves Telegram's own "Forwarded from" attribution
-        // and respects the sender's privacy setting. If the sender hides their
-        // account, Telegram shows the hidden-account notice when viewers tap it.
-        await tg("forwardMessage", token, {
+        // Re-post the screenshot with a plain-text sender label.
+        // Do NOT use forwardMessage or text_mention here: both can expose a
+        // clickable route to the sender's Telegram account.
+        const senderMatch = (q.message?.caption || "").match(/(?:^|\\n)Sender:\\s*([^\\n]+)/i);
+        const displayName = senderMatch?.[1]?.trim() || "User";
+        await tg("sendPhoto", token, {
           chat_id: channel,
-          from_chat_id: userId,
-          message_id: originalMessageId
+          photo: photo.file_id,
+          caption: "Forwarded from\\n" + displayName
         });
         await tg("sendMessage", token, {
           chat_id: channel,
