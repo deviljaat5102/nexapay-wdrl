@@ -114,23 +114,13 @@ export default async function handler(req, res) {
       });
 
       if (action === "approve") {
-        // Re-post the approved screenshot with an explicit clickable user mention.
-        // Telegram may hide native "Forwarded from" attribution due to the user's
-        // privacy settings; a text_mention uses the known user ID instead.
-        const user = await tg("getChat", token, { chat_id: userId });
-        const displayName = [user.first_name, user.last_name].filter(Boolean).join(" ")
-          || (user.username ? "@" + user.username : "Telegram user");
-        const attribution = "Submitted by: " + displayName;
-        await tg("sendPhoto", token, {
+        // Native forwarding preserves Telegram's own "Forwarded from" attribution
+        // and respects the sender's privacy setting. If the sender hides their
+        // account, Telegram shows the hidden-account notice when viewers tap it.
+        await tg("forwardMessage", token, {
           chat_id: channel,
-          photo: photo.file_id,
-          caption: attribution,
-          caption_entities: [{
-            type: "text_mention",
-            offset: "Submitted by: ".length,
-            length: displayName.length,
-            user: { id: Number(userId), is_bot: false, first_name: displayName }
-          }]
+          from_chat_id: userId,
+          message_id: originalMessageId
         });
         await tg("sendMessage", token, {
           chat_id: channel,
